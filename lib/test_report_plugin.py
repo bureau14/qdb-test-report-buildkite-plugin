@@ -135,13 +135,10 @@ def add_summary_metadata(
     summary_path: Path,
     *,
     discovered_xml: dict[str, int] | None = None,
-    job_artifacts: ArtifactMetadata | None = None,
 ) -> None:
     summary = json.loads(summary_path.read_text())
     if discovered_xml is not None:
         summary["discovered_xml"] = discovered_xml
-    if job_artifacts is not None:
-        summary["job_artifacts"] = job_artifacts
     summary_path.write_text(json.dumps(summary, indent=2))
 
 
@@ -501,7 +498,6 @@ def main() -> int:
             store_context: ObjectStoreContext | None = None
             aggregate_counts: dict[str, int] | None = None
             artifact_metadata: ArtifactMetadata = []
-            job_artifacts_metadata: ArtifactMetadata = []
             source_artifacts_by_job_id: dict[str, list[ArtifactLink]] = {}
             report_artifacts: list[ArtifactLink] = []
             xml_source_links: dict[Path, XmlSourceLink] = {}
@@ -590,13 +586,6 @@ def main() -> int:
                 for summary in job_summaries.values():
                     artifacts = summary.get("artifacts", [])
                     job_id = str(summary.get("job_id", ""))
-                    job_artifacts_metadata.append(
-                        {
-                            "variant": summary.get("variant"),
-                            "job_id": job_id,
-                            "artifacts": artifacts,
-                        }
-                    )
                     source_artifacts_by_job_id[job_id] = artifact_links_from_metadata(artifacts)
                 artifact_file_count = sum(
                     len(artifact.get("files", []))
@@ -717,7 +706,6 @@ def main() -> int:
                     add_summary_metadata(
                         generation.summary_path,
                         discovered_xml=aggregate_counts,
-                        job_artifacts=job_artifacts_metadata,
                     )
 
                 summary = json.loads(generation.summary_path.read_text())
