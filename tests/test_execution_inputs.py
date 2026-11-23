@@ -65,6 +65,8 @@ def test_collect_reports_logs_dumps_and_manifest_with_exact_association(tmp_path
     inputs = collect(tmp_path, [XmlUpload(first, first.name), XmlUpload(second, second.name)])
     assert len(inputs.xml_uploads) == 2
     assert len(inputs.artifact_files) == 8
+    assert inputs.has_failures is False
+    assert inputs.legacy_xml_uploads == []
     report = build_report(
         "report",
         [("linux", item.local_path) for item in inputs.xml_uploads],
@@ -109,6 +111,7 @@ def test_incomplete_execution_has_error_result(tmp_path, status, exit_code, xml)
 def test_valid_failing_report_does_not_add_duplicate_failure(tmp_path):
     write_execution(tmp_path, status="failed", exit_code=1, report="failed")
     inputs = collect(tmp_path)
+    assert inputs.has_failures is True
     assert len(inputs.xml_uploads) == 1
     assert inputs.xml_uploads[0].local_path.name == "example.xml"
 
