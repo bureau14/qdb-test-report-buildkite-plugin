@@ -598,7 +598,7 @@ def _iter_junit_batches(files):
     batch_bytes = 0
     for item in files:
         size = item[1].stat().st_size
-        if batch and (len(batch) >= 16 or batch_bytes + size > 16 * 1024 * 1024):
+        if batch and (len(batch) >= 64 or batch_bytes + size > 64 * 1024 * 1024):
             yield batch
             batch = []
             batch_bytes = 0
