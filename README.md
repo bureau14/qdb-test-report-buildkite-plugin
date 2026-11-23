@@ -262,6 +262,8 @@ prefix/project/refs/heads/main/reports/builds/build-1/variants/*/jobs/*/summary.
 
 Aggregate mode downloads each JUnit ZIP once and extracts its XML members into the variant/job staging directory. Legacy individual XML uploads remain supported. When both forms exist for a job, its ZIP takes precedence to avoid duplicate results.
 
+Aggregate HTML links retained job artifacts through their job summaries. The aggregate `summary.json` does not copy the complete per-job artifact lists; the job summaries remain the source for that metadata.
+
 JUnit ZIP extraction is streamed in 64 KiB chunks without fixed archive-size, member-count, XML-size, or total-extracted-size caps. Large valid JUnit inputs are included rather than rejected. The browser download limits above apply only to interactive individual-file extraction and do not gate report generation.
 
 Corrupt, empty, unsafe, duplicate-member, or conflicting-path JUnit ZIPs are rejected per job without discarding valid sibling jobs. Partial extraction is removed before report generation. The HTML report and `summary.json` retain the rejected archive's object key, variant, job ID, error, and public download URL when available in `junit_archive_errors`. The report status and annotation are errors, and the plugin exits with status `1` after publishing the usable report—even when all archives were rejected or no public HTML URL is configured. Object-store transport errors still fail the invocation rather than being classified as invalid archive content.

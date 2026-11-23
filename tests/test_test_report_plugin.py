@@ -753,6 +753,7 @@ def test_main_job_defaults_to_fail_when_summary_has_failed_tests(monkeypatch, tm
         return GenerationResult(html_path=html_path, summary_path=summary_path)
 
     monkeypatch.setattr("test_report_plugin.run_report_generation", fake_run_report_generation)
+
     monkeypatch.setattr(
         "test_report_plugin.upload_report_artifacts",
         lambda config, generation, xml_uploads, store_context=None: {},
@@ -1377,10 +1378,13 @@ def test_main_aggregate_attaches_job_artifacts_to_source_not_root(monkeypatch):
         return GenerationResult(html_path=html_path, summary_path=summary_path)
 
     monkeypatch.setattr("test_report_plugin.run_report_generation", fake_run_report_generation)
-    monkeypatch.setattr(
-        "test_report_plugin.upload_report_artifacts",
-        lambda config, generation, xml_uploads, store_context=None: {},
-    )
+    uploaded_summary = {}
+
+    def capture_aggregate_summary(config, generation, xml_uploads, store_context=None):
+        uploaded_summary.update(json.loads(generation.summary_path.read_text(encoding="utf-8")))
+        return {}
+
+    monkeypatch.setattr("test_report_plugin.upload_report_artifacts", capture_aggregate_summary)
 
     assert main() == 0
     assert captured["artifacts"] == []
@@ -1388,6 +1392,8 @@ def test_main_aggregate_attaches_job_artifacts_to_source_not_root(monkeypatch):
     assert list(links_by_job) == ["job-1"]
     assert links_by_job["job-1"][0].name == "Test logs"
     assert links_by_job["job-1"][0].relative_path == "test-logs-1.tar.gz"
+    assert uploaded_summary["discovered_xml"] == {"variants": 1, "jobs": 1, "files": 1}
+    assert "job_artifacts" not in uploaded_summary
 
 
 def test_main_aggregate_renders_job_manifest_artifacts_in_html(monkeypatch, tmp_path):
