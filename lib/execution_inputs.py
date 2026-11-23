@@ -23,6 +23,8 @@ class ExecutionInputs:
     xml_uploads: list[XmlUpload] = field(default_factory=list)
     artifact_files: list[ArtifactFile] = field(default_factory=list)
     execution_ids: dict[str, str] = field(default_factory=dict)
+    legacy_xml_uploads: list[XmlUpload] = field(default_factory=list)
+    has_failures: bool = False
 
 
 def resolve_input(root: Path, value: str) -> Path:
@@ -143,6 +145,8 @@ def collect_execution_manifest(root, manifest_path, manifest, staging, result, c
             errors.append(f"Missing required artifact: {item['path']}")
             report_errors = True
 
+    result.has_failures |= reports_failed or report_errors or bool(errors) or not reports_parsed
+
     # A failed process with valid failing cases is already represented. A hard
     # kill, launch failure, or missing/invalid report needs its own result.
     if (
@@ -221,5 +225,8 @@ def collect_execution_inputs(
             raise ValueError(f"invalid execution status: {status!r}")
         collect_execution_manifest(root, manifest_path, manifest, staging, result, claimed)
 
-    result.xml_uploads.extend(xml for xml in legacy_xml if xml.local_path.resolve() not in claimed)
+    result.legacy_xml_uploads = [
+        xml for xml in legacy_xml if xml.local_path.resolve() not in claimed
+    ]
+    result.xml_uploads.extend(result.legacy_xml_uploads)
     return result

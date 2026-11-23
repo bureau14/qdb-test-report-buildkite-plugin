@@ -1,6 +1,7 @@
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
@@ -15,11 +16,39 @@ from test_report_plugin import (
     build_aggregate_xml_source_links,
     build_job_xml_source_links,
     main,
+    retain_job_artifacts,
     run_report_generation,
     upload_extra_artifacts,
     upload_report_artifacts,
 )
 from xml_inputs import XmlUpload
+
+
+@pytest.mark.parametrize(
+    "xml,exit_status,mode,retain",
+    [
+        ('<testsuite><testcase name="ok" /></testsuite>', "0", "minimal", False),
+        (
+            '<testsuite><testcase name="bad"><failure /></testcase></testsuite>',
+            "0",
+            "minimal",
+            True,
+        ),
+        ('<testsuite><testcase name="bad"><error /></testcase></testsuite>', "0", "minimal", True),
+        ("<testsuite>", "0", "minimal", True),
+        ("<testsuite />", "0", "minimal", True),
+        ('<testsuite><testcase name="ok" /></testsuite>', "1", "minimal", True),
+        ('<testsuite><testcase name="ok" /></testsuite>', None, "minimal", True),
+        ('<testsuite><testcase name="ok" /></testsuite>', "0", "full", True),
+    ],
+)
+def test_retain_job_artifacts(tmp_path, xml, exit_status, mode, retain):
+    report = tmp_path / "report.xml"
+    report.write_text(xml, encoding="utf-8")
+    config = SimpleNamespace(passed_artifacts=mode)
+    assert (
+        retain_job_artifacts(config, None, [XmlUpload(report, report.name)], exit_status) is retain
+    )
 
 
 def noop_collect_full_scope_job_summaries(**kwargs):
@@ -1520,6 +1549,55 @@ def test_create_zip_preserves_group_paths_and_stores_compressed_logs(tmp_path):
         assert archive.read("server/server.tar.gz") == compressed.read_bytes()
         assert archive.getinfo("api/log.json").compress_type == ZIP_DEFLATED
         assert archive.getinfo("server/server.tar.gz").compress_type == ZIP_STORED
+
+
+@pytest.mark.parametrize(
+    "report_xml,exit_status,mode,expected_uploads",
+    [
+        ('<testsuite><testcase name="ok" /></testsuite>', "0", "minimal", 0),
+        ('<testsuite><testcase name="ok" /></testsuite>', "0", "full", 1),
+        ('<testsuite><testcase name="ok" /></testsuite>', "1", "minimal", 1),
+        ('<testsuite><testcase name="bad"><failure /></testcase></testsuite>', "0", "minimal", 1),
+    ],
+)
+def test_main_job_uploads_additional_artifacts_by_policy(
+    monkeypatch, tmp_path, report_xml, exit_status, mode, expected_uploads
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "os.environ",
+        {
+            "BUILDKITE_PLUGIN_QDB_TEST_REPORT_TITLE": "Job report",
+            "BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_VARIANT": "linux",
+            "BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_JUNIT_INPUT_PATH": "report.xml",
+            "BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_PASSED_ARTIFACTS": mode,
+            "BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_FAIL_ON_TEST_FAILURES": "false",
+            "BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_ARTIFACTS_0_NAME": "Logs",
+            "BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_ARTIFACTS_0_INPUT_PATH": "runner.log",
+            "BUILDKITE_PLUGIN_QDB_TEST_REPORT_ANNOTATE": "false",
+            "BUILDKITE_COMMAND_EXIT_STATUS": exit_status,
+            "BUILDKITE_PIPELINE_SLUG": "project",
+            "BUILDKITE_BUILD_ID": "build",
+            "BUILDKITE_JOB_ID": "job",
+            "BUILDKITE_BRANCH": "main",
+        },
+    )
+    (tmp_path / "report.xml").write_text(report_xml, encoding="utf-8")
+    (tmp_path / "runner.log").write_text("output", encoding="utf-8")
+    upload_artifacts = MagicMock(return_value=[])
+    monkeypatch.setattr("test_report_plugin.upload_extra_artifacts", upload_artifacts)
+    captured = {}
+
+    def capture_report(config, generation, xml_uploads, store_context=None):
+        captured.update(json.loads(generation.summary_path.read_text(encoding="utf-8")))
+        assert len(xml_uploads) == 1
+        return {}
+
+    monkeypatch.setattr("test_report_plugin.upload_report_artifacts", capture_report)
+    assert main() == 0
+    assert upload_artifacts.call_count == expected_uploads
+    if expected_uploads == 0:
+        assert captured["artifacts"] == []
 
 
 @pytest.mark.parametrize(

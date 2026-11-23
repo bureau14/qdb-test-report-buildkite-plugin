@@ -5,6 +5,7 @@ import mimetypes
 import os
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Dict, List
@@ -25,9 +26,9 @@ from annotations import (
     get_job_annotation_style,
 )
 from artifact_inputs import ArtifactFile, collect_artifact_files, slugify_artifact_name
-from execution_inputs import collect_execution_inputs
+from execution_inputs import ExecutionInputs, collect_execution_inputs
 from git_links import build_commit_url
-from junit_report_model import ArtifactLink
+from junit_report_model import ArtifactLink, local_name
 from object_store import (
     ObjectAuth,
     PublishedObject,
@@ -83,6 +84,42 @@ def log(message: str) -> None:
 
 def warn(message: str) -> None:
     logger.warning(message)
+
+
+def has_failed_junit(xml_uploads: list[XmlUpload]) -> bool:
+    for xml in xml_uploads:
+        found_testcase = False
+        try:
+            for event, element in ET.iterparse(xml.local_path, events=("start", "end")):
+                if event == "start":
+                    name = local_name(element)
+                    if name in {"failure", "error"}:
+                        return True
+                    if name == "testcase":
+                        found_testcase = True
+                else:
+                    element.clear()
+        except (OSError, ET.ParseError):
+            return True
+        if not found_testcase:
+            return True
+    return False
+
+
+def retain_job_artifacts(
+    config: PluginConfig,
+    execution_inputs: ExecutionInputs | None,
+    xml_uploads: list[XmlUpload],
+    command_exit_status: str | None,
+) -> bool:
+    if config.passed_artifacts == "full" or command_exit_status != "0":
+        return True
+    if execution_inputs is not None and execution_inputs.has_failures:
+        return True
+    legacy_xml = (
+        execution_inputs.legacy_xml_uploads if execution_inputs is not None else xml_uploads
+    )
+    return has_failed_junit(legacy_xml)
 
 
 def aggregate_discovery_counts(
@@ -606,18 +643,27 @@ def main() -> int:
                 with trace("plugin.store_setup", category="storage_setup"):
                     store_context = resolve_object_store_context()
                 xml_source_links = build_job_xml_source_links(config, xml_uploads, store_context)
-                with trace("job.artifact_inputs", category="input_collection"):
-                    artifact_files = collect_artifact_files(config.artifacts)
-                if execution_inputs is not None:
-                    if any(
-                        slugify_artifact_name(artifact.name)
-                        == slugify_artifact_name("Test execution artifacts")
-                        for artifact in config.artifacts
-                    ):
-                        raise ValueError(
-                            "Test execution artifacts is reserved for launcher manifests"
-                        )
-                    artifact_files.extend(execution_inputs.artifact_files)
+                if execution_inputs is not None and any(
+                    slugify_artifact_name(artifact.name)
+                    == slugify_artifact_name("Test execution artifacts")
+                    for artifact in config.artifacts
+                ):
+                    raise ValueError("Test execution artifacts is reserved for launcher manifests")
+                with trace("job.artifact_policy", category="input_collection"):
+                    keep_artifacts = retain_job_artifacts(
+                        config,
+                        execution_inputs,
+                        xml_uploads,
+                        os.getenv("BUILDKITE_COMMAND_EXIT_STATUS"),
+                    )
+                artifact_files: list[ArtifactFile] = []
+                if keep_artifacts:
+                    with trace("job.artifact_inputs", category="input_collection"):
+                        artifact_files = collect_artifact_files(config.artifacts)
+                    if execution_inputs is not None:
+                        artifact_files.extend(execution_inputs.artifact_files)
+                else:
+                    log("Omitting additional artifacts for passing job")
                 if artifact_files:
                     artifact_metadata = upload_extra_artifacts(
                         config, artifact_files, store_context
@@ -629,17 +675,20 @@ def main() -> int:
                                 file_info["execution_id"] = execution_inputs.execution_ids[
                                     file_info["relative_path"]
                                 ]
-                uploaded_artifact_names = {item["name"] for item in artifact_metadata}
-                for artifact in config.artifacts:
-                    if artifact.name not in uploaded_artifact_names:
-                        artifact_metadata.append(
-                            {
-                                "name": artifact.name,
-                                "input_path": str(artifact.input_path),
-                                "files": [],
-                                "warnings": ["no files found for configured artifact input_path"],
-                            }
-                        )
+                if keep_artifacts:
+                    uploaded_artifact_names = {item["name"] for item in artifact_metadata}
+                    for artifact in config.artifacts:
+                        if artifact.name not in uploaded_artifact_names:
+                            artifact_metadata.append(
+                                {
+                                    "name": artifact.name,
+                                    "input_path": str(artifact.input_path),
+                                    "files": [],
+                                    "warnings": [
+                                        "no files found for configured artifact input_path"
+                                    ],
+                                }
+                            )
                 if config.job_id:
                     source_artifacts_by_job_id[config.job_id] = artifact_links_from_metadata(
                         artifact_metadata
