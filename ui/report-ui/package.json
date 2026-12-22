@@ -15,7 +15,7 @@
     "jszip": "3.10.2",
     "vue": "^3.5.44",
     "vue-easy-lightbox": "^1.19.0",
-    "vue-i18n": "^11.4.14",
+    "vue-i18n": "^11.5.3",
     "vue-resizables": "0.7.1"
   },
   "devDependencies": {
