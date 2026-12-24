@@ -212,6 +212,7 @@ plugins:
 | `junit_input_path` | string | Conditional | Local JUnit XML file, directory, or glob. Required unless `manifest_input_path` is set. |
 | `manifest_input_path` | string |  | Optional version 1 launcher execution manifests (JSON file, directory, or glob). |
 | `fail_on_test_failures` | boolean |  | Exit `64` when the generated job report contains failed or errored tests or malformed JUnit XML (legacy or manifest-owned). Default: `true`; `false` reports these errors without failing the step. |
+| `passed_artifacts` | string |  | `minimal` (default) omits additional artifacts on a confirmed passing job; `full` uploads them. Failed, malformed, or uncertain jobs always upload configured and launcher artifacts. |
 | `artifacts` | array |  | Optional additional artifact groups to upload and link from the report. Each item requires `name` and `input_path`. Missing files warn but do not fail. |
 
 ### `aggregate` object keys
@@ -242,10 +243,10 @@ Given destination `s3://bucket/prefix`, project `project`, git ref `refs/heads/m
 prefix/project/refs/heads/main/reports/builds/build-1/variants/linux/jobs/job-1/index.html
 prefix/project/refs/heads/main/reports/builds/build-1/variants/linux/jobs/job-1/summary.json
 prefix/project/refs/heads/main/reports/builds/build-1/variants/linux/jobs/job-1/xml/junit.zip
-prefix/project/refs/heads/main/reports/builds/build-1/variants/linux/jobs/job-1/artifacts/logs.zip
+prefix/project/refs/heads/main/reports/builds/build-1/variants/linux/jobs/job-1/artifacts/logs.zip  # only when retained
 ```
 
-The job `summary.json` includes an `artifacts` array with ZIP object keys, public URLs when `ARTIFACTS_DOMAIN` is configured, member paths (`archive_member`), uncompressed member sizes, and warnings for configured artifact inputs that produced no files. ZIP links carry a `#zip-member=<encoded-path>` fragment identifying the original file. Job and aggregate HTML reports offer individual-file downloads and a ZIP download fallback. JUnit members retain their original relative paths; log members use `<artifact-name-slug>/<relative-artifact-path>`.
+The job `summary.json` includes an `artifacts` array for retained additional files, with ZIP object keys, public URLs when `ARTIFACTS_DOMAIN` is configured, member paths (`archive_member`), uncompressed member sizes, and warnings for configured artifact inputs that produced no files. A confirmed passing job with the default `passed_artifacts: minimal` publishes the HTML, summary, and JUnit ZIP but no additional artifact ZIP or links. Set `passed_artifacts: full` before a run to retain additional files for passing jobs; omitted files cannot be restored after the job ends. ZIP links carry a `#zip-member=<encoded-path>` fragment identifying the original file. Job and aggregate HTML reports offer individual-file downloads and a ZIP download fallback. JUnit members retain their original relative paths; log members use `<artifact-name-slug>/<relative-artifact-path>`.
 
 Individual-file downloads fetch the whole ZIP on demand and extract only the selected member in the browser. The two most recently used ZIPs are cached; no archives are fetched during report startup. The HTML embeds JSZip, so no CDN or extraction service is required. Fetches use the user's browser credentials and require same-origin access or credentialed CORS when the artifact domain differs. If authentication, network access, or extraction fails, the report displays a retry message and keeps the direct ZIP link available.
 
@@ -260,6 +261,8 @@ prefix/project/refs/heads/main/reports/builds/build-1/variants/*/jobs/*/summary.
 ```
 
 Aggregate mode downloads each JUnit ZIP once and extracts its XML members into the variant/job staging directory. Legacy individual XML uploads remain supported. When both forms exist for a job, its ZIP takes precedence to avoid duplicate results.
+
+Aggregate HTML links retained job artifacts through their job summaries. The aggregate `summary.json` does not copy the complete per-job artifact lists; the job summaries remain the source for that metadata.
 
 JUnit ZIP extraction is streamed in 64 KiB chunks without fixed archive-size, member-count, XML-size, or total-extracted-size caps. Large valid JUnit inputs are included rather than rejected. The browser download limits above apply only to interactive individual-file extraction and do not gate report generation.
 
