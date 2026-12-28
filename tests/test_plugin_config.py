@@ -38,6 +38,7 @@ def test_load_plugin_config_job_block_minimal(monkeypatch):
     assert cfg.annotate is True
     assert cfg.annotation_report_limit == 20
     assert cfg.fail_on_test_failures is True
+    assert cfg.passed_artifacts == "minimal"
     assert cfg.artifacts == []
     assert cfg.log_level == "error"
     assert cfg.upload_parallel == (os.cpu_count() or 1)
@@ -76,6 +77,25 @@ def test_upload_parallel_can_be_configured(monkeypatch):
     monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_TITLE", "Report")
     monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_UPLOAD_PARALLEL", "128")
     assert load_plugin_config().upload_parallel == 128
+
+
+def test_passed_artifacts_can_be_full(monkeypatch):
+    monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_TITLE", "Report")
+    monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_VARIANT", "linux")
+    monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_JUNIT_INPUT_PATH", "junit")
+    monkeypatch.setenv("BUILDKITE_JOB_ID", "job-1")
+    monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_PASSED_ARTIFACTS", "full")
+    assert load_plugin_config().passed_artifacts == "full"
+
+
+def test_passed_artifacts_rejects_invalid_value(monkeypatch):
+    monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_TITLE", "Report")
+    monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_VARIANT", "linux")
+    monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_JUNIT_INPUT_PATH", "junit")
+    monkeypatch.setenv("BUILDKITE_JOB_ID", "job-1")
+    monkeypatch.setenv("BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_PASSED_ARTIFACTS", "unknown")
+    with pytest.raises(ValueError, match="job.passed_artifacts"):
+        load_plugin_config()
 
 
 @pytest.mark.parametrize("level", ["debug", "info", "warning", "error", "fatal", "INFO"])

@@ -53,6 +53,11 @@ configuration:
         fail_on_test_failures:
           type: boolean
           description: Exit 64 for failed or errored tests or malformed JUnit XML (legacy or manifest-owned); default true. When false, report these errors without failing the step.
+        passed_artifacts:
+          type: string
+          enum: [minimal, full]
+          default: minimal
+          description: For passing jobs, omit additional artifact uploads by default; full retains them. Failed or uncertain jobs always retain them.
         artifacts:
           type: array
           description: Optional additional files to upload with the job report and link from HTML.

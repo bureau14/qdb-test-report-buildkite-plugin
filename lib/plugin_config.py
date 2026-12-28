@@ -51,6 +51,7 @@ class PluginConfig:
     log_level: str = "error"
     upload_parallel: int = field(default_factory=lambda: os.cpu_count() or 1)
     annotation_report_limit: int = 20
+    passed_artifacts: str = "minimal"
 
 
 def _get_env(key: str, default: str | None = None) -> str | None:
@@ -194,6 +195,11 @@ def load_plugin_config() -> PluginConfig:
         fail_on_test_failures = _get_bool_env(
             "BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_FAIL_ON_TEST_FAILURES", True
         )
+        passed_artifacts = _get_env(
+            "BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_PASSED_ARTIFACTS", "minimal"
+        )
+        if passed_artifacts not in ("minimal", "full"):
+            raise ValueError("job.passed_artifacts must be minimal or full")
         artifacts = _get_artifact_configs("BUILDKITE_PLUGIN_QDB_TEST_REPORT_JOB_ARTIFACTS")
         platforms = (
             [PlatformConfig(name=variant, path=junit_input_path)] if junit_input_path else []
@@ -202,6 +208,7 @@ def load_plugin_config() -> PluginConfig:
         variant = None
         junit_input_path = None
         fail_on_test_failures = False
+        passed_artifacts = "minimal"
         artifacts = []
         platforms = []
 
@@ -230,4 +237,5 @@ def load_plugin_config() -> PluginConfig:
         aggregate_download_concurrency=aggregate_download_concurrency,
         log_level=log_level,
         upload_parallel=upload_parallel,
+        passed_artifacts=passed_artifacts,
     )
