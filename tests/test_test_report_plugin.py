@@ -1887,6 +1887,4 @@ def test_local_report_generates_once_with_correct_annotation_scope(
         assert call[1]["scope"] == scope
     if mode == "full":
         assert uploads[0][1]["discovered_xml"] == {"variants": 1, "jobs": 1, "files": 1}
-        assert uploads[0][1]["job_artifacts"] == [
-            {"variant": "linux", "job_id": "job-1", "artifacts": []}
-        ]
+        assert "job_artifacts" not in uploads[0][1]

@@ -738,13 +738,6 @@ def main() -> int:
                     add_summary_metadata(
                         generation.summary_path,
                         discovered_xml={"variants": 1, "jobs": 1, "files": len(xml_uploads)},
-                        job_artifacts=[
-                            {
-                                "variant": config.variant,
-                                "job_id": config.job_id,
-                                "artifacts": artifact_metadata,
-                            }
-                        ],
                     )
 
                 summary = json.loads(generation.summary_path.read_text())

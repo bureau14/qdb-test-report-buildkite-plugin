@@ -52,7 +52,6 @@ class PluginConfig:
     upload_parallel: int = field(default_factory=lambda: os.cpu_count() or 1)
     annotation_report_limit: int = 20
     passed_artifacts: str = "minimal"
-    full: bool = False
 
 
 def _get_env(key: str, default: str | None = None) -> str | None:
